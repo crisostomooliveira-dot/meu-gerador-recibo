@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Formulário e Gerador de Recibo</title>
+    <style>
+        /* Estilos Base */
+        body { font-family: Arial, sans-serif; background-color: #f4f4f9; padding: 20px; margin: 0; }
+        .container { 
+            max-width: 850px; /* Mantido em 850px para bom espaço de tela */
+            margin: 0 auto; 
+            background: #fff; 
+            padding: 30px; 
+            border-radius: 8px; 
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1); 
+        }
+        h1 { text-align: center; color: #333; border-bottom: 2px solid #007bff; padding-bottom: 10px; margin-bottom: 30px; }
+        
+        /* Estilos do Formulário */
+        fieldset { border: 1px solid #ccc; padding: 20px; margin-bottom: 25px; border-radius: 5px; }
+        legend { font-size: 1.2em; font-weight: bold; color: #007bff; padding: 0 10px; }
+        .form-group label { display: block; margin-bottom: 5px; font-weight: bold; color: #555; }
+        input[type="text"], input[type="email"], input[type="tel"], input[type="date"], input[type="number"], textarea, select {
+            width: 100%; padding: 10px; margin-bottom: 15px; border: 1px solid #ddd; border-radius: 4px; box-sizing: border-box;
+        }
+        textarea { height: 100px; resize: vertical; }
+        button { background-color: #007bff; color: white; padding: 12px 20px; border: none; border-radius: 4px; cursor: pointer; font-size: 16px; width: 100%; }
+        button:hover { background-color: #0056b3; }
+        .row { display: flex; gap: 15px; }
+        .row > div { flex: 1; }
+
+        /* Estilos do Recibo Gerado */
+        #recibo-output { 
+            margin-top: 40px; 
+            padding: 30px; 
+            border: 2px solid #333; 
+            background-color: #fff; 
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2); 
+            display: none;
+        }
+        .recibo-header { text-align: center; border-bottom: 1px solid #ccc; padding-bottom: 10px; margin-bottom: 20px; }
+        .recibo-header img { max-width: 150px; height: auto; margin-bottom: 10px; }
+        .recibo-title { font-size: 20px; font-weight: bold; margin-bottom: 15px; }
+        .recibo-section { margin-bottom: 25px; padding: 10px; border-left: 3px solid #007bff; background-color: #f9f9f9; }
+        .recibo-section strong { display: block; margin-bottom: 5px; color: #007bff; }
+        .recibo-data-line { line-height: 1.6; margin-bottom: 5px; }
+        .valor-destaque { font-size: 24px; font-weight: bold; color: #dc3545; margin-top: 10px; }
+        .assinatura-line { border-top: 1px solid #333; margin-top: 50px; padding-top: 5px; font-size: 14px; width: 45%; text-align: center; }
+        .assinaturas { display: flex; justify-content: space-around; margin-top: 40px; }
+        .print-btn { background-color: #28a745; margin-top: 20px; }
+        
+        /* ========================================================= */
+        /* MEDIA QUERY PARA IMPRESSÃO (Otimização A4 Retrato)        */
+        /* ========================================================= */
+        @media print {
+            
+            /* Define o tamanho e margens do papel (controlado pelo driver/navegador) */
+            @page {
+                size: A4 portrait; /* Define a orientação e tamanho preferenciais */
+                margin: 1cm;
+            }
+
+            /* Oculta o formulário, título e botões desnecessários na impressão */
+            .form-container, 
+            .print-btn,
+            h1 { 
+                display: none; 
+            }
+            
+            /* Garante que o container ocupe a largura total da página de impressão */
+            .container {
+                max-width: 100%;
+                width: 100%;
+                margin: 0;
+                padding: 0;
+                box-shadow: none;
+                border: none;
+            }
+
+            /* Garante que a saída do recibo seja exibida e formatada */
+            #recibo-output { 
+                display: block !important; 
+                border: 1px solid #000; /* Adiciona uma borda simples ao redor do recibo */
+                padding: 20px; /* Margem interna para o texto respirar */
+                margin: 0; /* Remove margem externa, usando o margin do @page */
+                box-shadow: none;
+            }
+            
+            /* Remove fundos coloridos e garante que as cores de borda sejam impressas */
+            .recibo-section {
+                background-color: #fff !important;
+                -webkit-print-color-adjust: exact;
+                color-adjust: exact;
+            }
+            .valor-destaque {
+                -webkit-print-color-adjust: exact;
+                color-adjust: exact;
+            }
+            
+            /* Remove a margem do body para usar apenas o @page margin */
+            body {
+                margin: 0;
+                padding: 0;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h1>Gerador Rápido de Recibo</h1>
+        
+        <div class="form-container">
+            <form id="reciboForm" enctype="multipart/form-data">
+
+                <fieldset>
+                    <legend>1. Logo e Identificação</legend>
+                    <div class="form-group">
+                        <label for="logo_file">Anexar Logotipo da Empresa:</label>
+                        <input type="file" id="logo_file" name="logo_file" accept="image/*">
+                    </div>
+                    <div class="form-group">
+                        <label for="num_recibo">Número/Referência do Recibo: <span style="color: red;">*</span></label>
+                        <input type="text" id="num_recibo" required>
+                    </div>
+                </fieldset>
+                
+                <fieldset>
+                    <legend>2. Dados do Prestador de Serviço</legend>
+                    <div class="form-group">
+                        <label for="prestador_nome">Nome / Razão Social: <span style="color: red;">*</span></label>
+                        <input type="text" id="prestador_nome" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="prestador_doc">CPF / CNPJ: <span style="color: red;">*</span></label>
+                        <input type="text" id="prestador_doc" oninput="maskDocument(this)" maxlength="18" required>
+                    </div>
+                </fieldset>
+
+                <fieldset>
+                    <legend>3. Dados do Contratante (Cliente)</legend>
+                    <div class="form-group">
+                        <label for="contratante_nome">Nome / Razão Social: <span style="color: red;">*</span></label>
+                        <input type="text" id="contratante_nome" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="contratante_doc">CPF / CNPJ: <span style="color: red;">*</span></label>
+                        <input type="text" id="contratante_doc" oninput="maskDocument(this)" maxlength="18" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="contratante_endereco">Endereço Completo:</label>
+                        <input type="text" id="contratante_endereco">
+                    </div>
+                </fieldset>
+
+                <fieldset>
+                    <legend>4. Detalhes do Serviço e Pagamento</legend>
+                    <div class="form-group">
+                        <label for="data_emissao">Data de Emissão do Recibo: <span style="color: red;">*</span></label>
+                        <input type="date" id="data_emissao" required>
+                    </div>
+                    <div class="row">
+                        <div>
+                            <label for="cidade_local">Cidade (Local de Emissão): <span style="color: red;">*</span></label>
+                            <input type="text" id="cidade_local" required>
+                        </div>
+                        <div>
+                            <label for="estado_local">Estado (UF): <span style="color: red;">*</span></label>
+                            <input type="text" id="estado_local" maxlength="2" required>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label for="valor_total">Valor Total do Serviço (R$): <span style="color: red;">*</span></label>
+                        <input type="text" id="valor_total" oninput="maskCurrency(this)" required>
+                        <small id="valor_extenso_preview" style="color: #007bff; font-weight: bold;"></small>
+                    </div>
+                    <div class="form-group">
+                        <label for="forma_pagamento">Forma de Pagamento:</label>
+                        <select id="forma_pagamento">
+                            <option value="PIX">PIX</option>
+                            <option value="Transferência Bancária">Transferência Bancária</option>
+                            <option value="Dinheiro">Dinheiro</option>
+                            <option value="Cartão">Cartão de Crédito/Débito</option>
+                            <option value="Outro">Outro</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="descricao_servico">Descrição Detalhada do Serviço Prestado: <span style="color: red;">*</span></label>
+                        <textarea id="descricao_servico" required></textarea>
+                    </div>
+                </fieldset>
+
+                <button type="submit">Gerar Recibo Agora</button>
+
+            </form>
+        </div>
+
+        <div id="recibo-output">
+            </div>
+
+    </div>
+
+    <script>
+        // --- FUNÇÕES DE MÁSCARA E CONVERSÃO (Mantidas) ---
+        function maskDocument(field) {
+            let value = field.value.replace(/\D/g, "");
+            if (value.length <= 11) {
+                field.value = value.replace(/(\d{3})(\d)/, "$1.$2").replace(/(\d{3})(\d)/, "$1.$2").replace(/(\d{3})(\d{1,2})$/, "$1-$2");
+            } else {
+                field.value = value.replace(/^(\d{2})(\d)/, "$1.$2").replace(/^(\d{2})\.(\d{3})(\d)/, "$1.$2.$3").replace(/\.(\d{3})(\d)/, ".$1/$2").replace(/(\d{4})(\d)/, "$1-$2");
+            }
+        }
+
+        function maskCurrency(field) {
+            let value = field.value.replace(/\D/g, "");
+            value = (value / 100).toFixed(2) + '';
+            value = value.replace(".", ",");
+            value = value.replace(/(\d)(?=(\d{3})+(?!\d))/g, '$1.');
+            field.value = value;
+            document.getElementById('valor_extenso_preview').textContent = `Extenso: ${currencyToWords(value)}`;
+        }
+        
+        function currencyToWords(value) {
+            const numbers = {
+                unidades: ['', 'um', 'dois', 'três', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove'],
+                dezenas: ['', 'dez', 'vinte', 'trinta', 'quarenta', 'cinquenta', 'sessenta', 'setenta', 'oitenta', 'noventa'],
+                especiais: ['dez', 'onze', 'doze', 'treze', 'catorze', 'quinze', 'dezesseis', 'dezessete', 'dezoito', 'dezenove'],
+                centenas: ['', 'cento', 'duzentos', 'trezentos', 'quatrocentos', 'quinhentos', 'seiscentos', 'setecentos', 'oitocentos', 'novecentos']
+            };
+
+            let numericValue = parseFloat(value.replace(/\./g, '').replace(',', '.'));
+            
+            if (isNaN(numericValue) || numericValue < 0) return 'Valor Inválido';
+            if (numericValue === 0) return 'ZERO REAIS';
+            if (numericValue > 50000) return 'Limite de R$ 50.000,00 excedido';
+
+            const [inteiros, decimais] = numericValue.toFixed(2).split('.');
+            let extenso = '';
+
+            function convertTrio(n) {
+                let s = '';
+                const c = Math.floor(n / 100);
+                const r = n % 100;
+
+                if (c > 0) {
+                    s += numbers.centenas[c];
+                    if (n === 100) s = 'cem';
+                    if (r > 0) s += ' e ';
+                }
+                
+                if (r > 0) {
+                    if (r < 10) s += numbers.unidades[r];
+                    else if (r < 20) s += numbers.especiais[r - 10];
+                    else {
+                        const d = Math.floor(r / 10);
+                        const u = r % 10;
+                        s += numbers.dezenas[d];
+                        if (u > 0) s += ' e ' + numbers.unidades[u];
+                    }
+                }
+                return s;
+            }
+
+            const inteirosNum = parseInt(inteiros);
+            let parteReal = '';
+            
+            if (inteirosNum > 0) {
+                const milhares = Math.floor(inteirosNum / 1000);
+                const restoMilhar = inteirosNum % 1000;         
+                
+                if (milhares > 0) {
+                    parteReal += (milhares === 1 ? 'mil' : convertTrio(milhares) + ' mil');
+                    if (restoMilhar > 0) parteReal += ' e ';
+                }
+
+                if (restoMilhar > 0) {
+                    parteReal += convertTrio(restoMilhar);
+                }
+
+                if (inteirosNum === 1) parteReal += ' real';
+                else parteReal += ' reais';
+            }
+
+            extenso += parteReal;
+
+            const decimaisNum = parseInt(decimais);
+            
+            if (decimaisNum > 0) {
+                if (inteirosNum > 0) extenso += ' e ';
+
+                extenso += convertTrio(decimaisNum);
+                extenso += (decimaisNum === 1) ? ' centavo' : ' centavos';
+            }
+
+            return extenso.toUpperCase();
+        }
+
+        function formatCurrencyDisplay(value) { return `R$ ${value}`; }
+
+        function formatDate(dateString) {
+            const date = new Date(dateString + 'T00:00:00');
+            const day = String(date.getDate()).padStart(2, '0');
+            const month = String(date.getMonth() + 1).padStart(2, '0');
+            const year = date.getFullYear();
+            return `${day}/${month}/${year}`;
+        }
+        
+        document.getElementById('reciboForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            generateRecibo();
+        });
+
+        function generateRecibo() {
+            const form = document.getElementById('reciboForm');
+            const output = document.getElementById('recibo-output');
+
+            const valorMonetario = form.valor_total.value;
+            
+            const data = {
+                num_recibo: form.num_recibo.value,
+                data_emissao: formatDate(form.data_emissao.value),
+                valor_total: formatCurrencyDisplay(valorMonetario),
+                valor_extenso: currencyToWords(valorMonetario),
+                forma_pagamento: form.forma_pagamento.value,
+                descricao_servico: form.descricao_servico.value.replace(/\n/g, '<br>'),
+
+                prestador_nome: form.prestador_nome.value,
+                prestador_doc: form.prestador_doc.value,
+
+                contratante_nome: form.contratante_nome.value,
+                contratante_doc: form.contratante_doc.value,
+                contratante_endereco: form.contratante_endereco.value || 'Não informado',
+
+                cidade_local: form.cidade_local.value,
+                estado_local: form.estado_local.value.toUpperCase()
+            };
+
+            let logoHTML = '';
+            const logoFile = document.getElementById('logo_file').files[0];
+
+            if (logoFile) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    logoHTML = `<img src="${e.target.result}" alt="Logo da Empresa">`;
+                    renderRecibo(data, logoHTML, output);
+                };
+                reader.readAsDataURL(logoFile);
+            } else {
+                renderRecibo(data, logoHTML, output);
+            }
+        }
+
+        function renderRecibo(data, logoHTML, output) {
+            
+            // 3. Montagem do HTML do Recibo
+            const reciboContent = `
+                <div class="recibo-header">
+                    ${logoHTML}
+                    <div class="recibo-title">RECIBO DE PRESTAÇÃO DE SERVIÇO</div>
+                    <div>**Recibo Nº: ${data.num_recibo}**</div>
+                </div>
+
+                <div class="recibo-section">
+                    <strong>PRESTADOR DE SERVIÇO</strong>
+                    <div class="recibo-data-line">Nome/Razão Social: ${data.prestador_nome}</div>
+                    <div class="recibo-data-line">CPF/CNPJ: ${data.prestador_doc}</div>
+                </div>
+
+                <div class="recibo-section">
+                    <strong>CONTRATANTE (CLIENTE)</strong>
+                    <div class="recibo-data-line">Nome/Razão Social: ${data.contratante_nome}</div>
+                    <div class="recibo-data-line">CPF/CNPJ: ${data.contratante_doc}</div>
+                    <div class="recibo-data-line">Endereço: ${data.contratante_endereco}</div>
+                </div>
+
+                <p style="text-align: justify; line-height: 1.6;">
+                    Recebi(emos) de **${data.contratante_nome}** a importância de:
+                    <br>
+                    <span class="valor-destaque">${data.valor_total}</span>
+                    <br>
+                    (<span style="font-style: italic;">${data.valor_extenso}</span>)
+                    <br><br>
+                    Referente ao(s) serviço(s) de: **${data.descricao_servico}**
+                    <br>
+                    **Forma de Pagamento:** ${data.forma_pagamento}
+                </p>
+
+                <p style="text-align: right; margin-top: 30px; font-weight: bold;">
+                    ${data.cidade_local} - ${data.estado_local}, ${data.data_emissao}.
+                </p>
+
+                <div class="assinaturas">
+                    <div class="assinatura-line">${data.prestador_nome}<br>Prestador de Serviço</div>
+                    <div class="assinatura-line">${data.contratante_nome}<br>Contratante (Pagador)</div>
+                </div>
+
+                <button class="print-btn" onclick="window.print()">Imprimir / Gerar PDF</button>
+            `;
+
+            // 4. Exibir o Recibo
+            output.innerHTML = reciboContent;
+            output.style.display = 'block';
+            window.scrollTo(0, document.body.scrollHeight);
+        }
+    </script>
+
+</body>
+</html>
